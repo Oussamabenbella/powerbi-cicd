@@ -1,0 +1,232 @@
+name: Power BI CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main        # Déploiement en Production
+      - develop     # Déploiement en Dev
+      - test        # Déploiement en Test
+    paths:
+      - 'reports/**'
+      - '.github/workflows/deploy.yml'
+  pull_request:
+    branches:
+      - main
+      - develop
+      - test
+    paths:
+      - 'reports/**'
+
+env:
+  PYTHON_VERSION: '3.11'
+
+jobs:
+  validate:
+    name: Validation du rapport
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: 📥 Checkout du code
+        uses: actions/checkout@v4
+      
+      - name: 🐍 Configuration de Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+      
+      - name: 📦 Installation des dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      
+      - name: 🔍 Validation des fichiers Power BI
+        run: |
+          echo "Validation des rapports dans le dossier reports/"
+          for file in reports/*.pbix; do
+            if [ -f "$file" ]; then
+              echo "Validation de: $file"
+              export FILE_TO_VALIDATE="$file"
+              python scripts/validate_report.py
+            fi
+          done
+      
+      - name: 📊 Résumé de validation
+        if: success()
+        run: echo "✅ Tous les rapports sont valides"
+
+  deploy-dev:
+    name: Déploiement Dev
+    runs-on: ubuntu-latest
+    needs: validate
+    if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
+    environment:
+      name: development
+      url: https://app.powerbi.com
+    
+    steps:
+      - name: 📥 Checkout du code
+        uses: actions/checkout@v4
+      
+      - name: 🐍 Configuration de Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+      
+      - name: 📦 Installation des dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      
+      - name: 🚀 Déploiement vers Power BI Dev
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          POWERBI_WORKSPACE_NAME: ${{ secrets.POWERBI_WORKSPACE_DEV }}
+        run: |
+          for file in reports/*.pbix; do
+            if [ -f "$file" ]; then
+              filename=$(basename "$file" .pbix)
+              echo "Déploiement de: $filename"
+              export PBIX_FILE_PATH="$file"
+              export REPORT_NAME="$filename"
+              python scripts/deploy_powerbi.py
+            fi
+          done
+      
+      - name: 📝 Résumé du déploiement
+        if: success()
+        run: |
+          echo "✅ Déploiement Dev réussi"
+          echo "🔗 Workspace: ${{ secrets.POWERBI_WORKSPACE_DEV }}"
+
+  deploy-test:
+    name: Déploiement Test
+    runs-on: ubuntu-latest
+    needs: validate
+    if: github.ref == 'refs/heads/test' && github.event_name == 'push'
+    environment:
+      name: test
+      url: https://app.powerbi.com
+    
+    steps:
+      - name: 📥 Checkout du code
+        uses: actions/checkout@v4
+      
+      - name: 🐍 Configuration de Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+      
+      - name: 📦 Installation des dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      
+      - name: 🚀 Déploiement vers Power BI Test
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          POWERBI_WORKSPACE_NAME: ${{ secrets.POWERBI_WORKSPACE_TEST }}
+        run: |
+          for file in reports/*.pbix; do
+            if [ -f "$file" ]; then
+              filename=$(basename "$file" .pbix)
+              echo "Déploiement de: $filename"
+              export PBIX_FILE_PATH="$file"
+              export REPORT_NAME="$filename"
+              python scripts/deploy_powerbi.py
+            fi
+          done
+      
+      - name: 📝 Résumé du déploiement
+        if: success()
+        run: |
+          echo "✅ Déploiement Test réussi"
+          echo "🔗 Workspace: ${{ secrets.POWERBI_WORKSPACE_TEST }}"
+
+  deploy-prod:
+    name: Déploiement Production
+    runs-on: ubuntu-latest
+    needs: validate
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment:
+      name: production
+      url: https://app.powerbi.com
+    
+    steps:
+      - name: 📥 Checkout du code
+        uses: actions/checkout@v4
+      
+      - name: 🐍 Configuration de Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+      
+      - name: 📦 Installation des dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      
+      - name: ⏸️ Approbation manuelle requise
+        uses: trstringer/manual-approval@v1
+        with:
+          secret: ${{ github.TOKEN }}
+          approvers: ${{ github.repository_owner }}
+          minimum-approvals: 1
+          issue-title: "Déploiement Production - Approbation requise"
+          issue-body: |
+            **Déploiement en Production**
+            
+            Veuillez approuver le déploiement des rapports Power BI en production.
+            
+            **Détails:**
+            - Branch: ${{ github.ref }}
+            - Commit: ${{ github.sha }}
+            - Auteur: ${{ github.actor }}
+            
+            Approuvez en commentant `/approve` sur cette issue.
+      
+      - name: 🚀 Déploiement vers Power BI Production
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          POWERBI_WORKSPACE_NAME: ${{ secrets.POWERBI_WORKSPACE_PROD }}
+        run: |
+          for file in reports/*.pbix; do
+            if [ -f "$file" ]; then
+              filename=$(basename "$file" .pbix)
+              echo "Déploiement de: $filename"
+              export PBIX_FILE_PATH="$file"
+              export REPORT_NAME="$filename"
+              python scripts/deploy_powerbi.py
+            fi
+          done
+      
+      - name: 📝 Résumé du déploiement
+        if: success()
+        run: |
+          echo "✅ Déploiement Production réussi"
+          echo "🔗 Workspace: ${{ secrets.POWERBI_WORKSPACE_PROD }}"
+      
+      - name: 🔔 Notification de succès
+        if: success()
+        run: |
+          echo "::notice::Déploiement en production terminé avec succès!"
+
+  notify-failure:
+    name: Notification d'échec
+    runs-on: ubuntu-latest
+    needs: [validate, deploy-dev, deploy-test, deploy-prod]
+    if: failure()
+    
+    steps:
+      - name: ❌ Notification d'échec
+        run: |
+          echo "::error::Le pipeline a échoué. Vérifiez les logs ci-dessus."

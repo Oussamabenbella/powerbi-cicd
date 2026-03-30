@@ -1,0 +1,28 @@
+{
+  "environments": {
+    "dev": {
+      "workspace_name": "PowerBI-Dev",
+      "description": "Environnement de développement",
+      "branch": "develop"
+    },
+    "test": {
+      "workspace_name": "PowerBI-Test",
+      "description": "Environnement de test/staging",
+      "branch": "test"
+    },
+    "prod": {
+      "workspace_name": "PowerBI-Prod",
+      "description": "Environnement de production",
+      "branch": "main"
+    }
+  },
+  "validation": {
+    "enabled": true,
+    "fail_on_warning": false
+  },
+  "deployment": {
+    "timeout_seconds": 300,
+    "retry_count": 3,
+    "overwrite_existing": true
+  }
+}
